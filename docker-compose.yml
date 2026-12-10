@@ -1,0 +1,81 @@
+version: "3.9"
+
+services:
+
+  postgres:
+    image: postgres:16
+    container_name: savings_postgres
+
+    environment:
+      POSTGRES_DB: savings_db
+      POSTGRES_USER: savings_user
+      POSTGRES_PASSWORD: savings_password
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    networks:
+      - savings_network
+
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    container_name: savings_backend
+
+    env_file:
+      - .env
+
+    ports:
+      - "8000:8000"
+
+    environment:
+      DATABASE_URL: postgresql+asyncpg://savings_user:savings_password@postgres:5432/savings_db
+      APP_ENV: development
+
+    volumes:
+      - ./backend:/app
+      - ./ml-platform/exported_models:/models
+
+    depends_on:
+      - postgres
+
+    networks:
+      - savings_network
+
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+
+    container_name: savings_frontend
+
+    ports:
+      - "3000:3000"
+
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+
+    depends_on:
+      - backend
+
+    networks:
+      - savings_network
+
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+
+networks:
+  savings_network:
+    driver: bridge

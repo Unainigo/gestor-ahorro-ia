@@ -1,0 +1,159 @@
+# ==========================================
+# ENVIRONMENT VARIABLES
+# ==========================================
+
+.env
+.env.*
+*.env
+
+# ==========================================
+# PYTHON
+# ==========================================
+
+__pycache__/
+*.py[cod]
+*$py.class
+
+*.so
+
+.Python
+build/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environments
+venv/
+.venv/
+env/
+ENV/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Type Checkers
+.mypy_cache/
+.pyre/
+.ruff_cache/
+
+# ==========================================
+# LOGS
+# ==========================================
+
+logs/
+*.log
+
+# ==========================================
+# DATABASE
+# ==========================================
+
+*.db
+*.sqlite
+*.sqlite3
+
+# ==========================================
+# UPLOADS & EXPORTS
+# ==========================================
+
+backend/app/data/uploads/*
+backend/app/data/exports/*
+backend/app/data/backups/*
+
+!backend/app/data/uploads/.gitkeep
+!backend/app/data/exports/.gitkeep
+!backend/app/data/backups/.gitkeep
+
+# ==========================================
+# MACHINE LEARNING
+# ==========================================
+
+*.pt
+*.pth
+*.onnx
+*.pkl
+*.joblib
+*.h5
+
+ml-platform/exported_models/*
+!ml-platform/exported_models/.gitkeep
+
+# Datasets pesados
+data/raw/*
+data/processed/*
+*.xls
+*.xlsx
+*.csv
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# Jupyter
+.ipynb_checkpoints/
+
+# ==========================================
+# NODE / REACT
+# ==========================================
+
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ==========================================
+# VSCODE
+# ==========================================
+
+.vscode/
+
+# ==========================================
+# PYCHARM
+# ==========================================
+
+.idea/
+
+# ==========================================
+# OS FILES
+# ==========================================
+
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ==========================================
+# DOCKER
+# ==========================================
+
+docker-compose.override.yml
+
+# ==========================================
+# SECRETS
+# ==========================================
+
+secrets/
+*.pem
+*.key
+*.crt
+
+# ==========================================
+# ALEMBIC
+# ==========================================
+
+alembic/versions/__pycache__/
+
+# Backups locales
+backend_backup/
