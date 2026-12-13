@@ -210,6 +210,40 @@ class ImportService:
         )
         return self._anonymize_description(normalized_description)
 
+    @staticmethod
+    def _detect_csv_separator(file_path: str) -> str:
+        with open(file_path, "r", encoding="utf-8-sig", newline="") as csv_file:
+            header = csv_file.readline()
+        return ";" if header.count(";") > header.count(",") else ","
+
+    @staticmethod
+    def _normalize_transaction_date(value):
+        if pd.isna(value):
+            return value
+        text = str(value).strip()
+        try:
+            return pd.to_datetime(text, format="%d/%m/%Y").date()
+        except (TypeError, ValueError):
+            try:
+                return pd.to_datetime(text).date()
+            except (TypeError, ValueError):
+                return value
+
+    @staticmethod
+    def _normalize_amount_value(value):
+        if pd.isna(value):
+            return value
+        text = str(value).strip().replace(" ", "").replace("\u202f", "")
+        if "," in text:
+            if "." in text:
+                if text.rfind(",") > text.rfind("."):
+                    text = text.replace(".", "").replace(",", ".")
+                else:
+                    text = text.replace(",", "")
+            else:
+                text = text.replace(",", ".")
+        return text
+
     def dataframe_to_transactions(
         self,
         dataframe,
@@ -299,7 +333,8 @@ class ImportService:
 
         try:
             if extension == ".csv":
-                df = pd.read_csv(file_path)
+                separator = self._detect_csv_separator(file_path)
+                df = pd.read_csv(file_path, sep=separator)
             elif extension == ".xlsx":
                 df = pd.read_excel(
                     file_path,
@@ -356,7 +391,7 @@ class ImportService:
         normalized_df = pd.DataFrame()
 
         normalized_df["transaction_date"] = (
-            df[date_column]
+            df[date_column].map(self._normalize_transaction_date)
         )
 
         normalized_df["description"] = (
@@ -366,6 +401,8 @@ class ImportService:
         try:
             normalized_df["amount"] = (
                 df[amount_column]
+                .map(self._normalize_amount_value)
+                .astype(float)
             )
 
             normalized_df["is_income"] = (

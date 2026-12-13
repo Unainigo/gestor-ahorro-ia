@@ -19,6 +19,14 @@ export const transactionService = {
     return data;
   },
 
+  async correctTransactionCategory(transactionId, categoryId) {
+    const { data } = await apiClient.patch(
+      `/transactions/${transactionId}/classification`,
+      { category_id: categoryId },
+    );
+    return data;
+  },
+
   deleteTransaction(transactionId) {
     return apiClient.delete(`/transactions/${transactionId}`);
   },

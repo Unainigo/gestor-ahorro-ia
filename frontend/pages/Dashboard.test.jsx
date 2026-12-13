@@ -70,6 +70,14 @@ describe("Dashboard", () => {
     recommendationService.getRecommendations.mockResolvedValue({
       analysis_window: { months: 6, from: null, to: null },
       currency_groups: [group("EUR")],
+      manual_intervention_metrics: {
+        imported_movements: 10,
+        automatically_classified_movements: 6,
+        pending_review_movements: 2,
+        manually_corrected_movements: 2,
+        manual_intervention_movements: 4,
+        manual_intervention_pct: 40,
+      },
     });
   });
 
@@ -80,6 +88,29 @@ describe("Dashboard", () => {
     expect(accountService.getAccounts).toHaveBeenCalledTimes(1);
     expect(recommendationService.getRecommendations).toHaveBeenCalledTimes(1);
     expect(await screen.findByText(/Periodo analizado: Del 1 mar 2026/)).toBeInTheDocument();
+  });
+
+  it("shows manual intervention metrics for imported movements", async () => {
+    renderDashboard();
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Calidad de importación y clasificación",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Importados").closest("article")).toHaveTextContent("10");
+    expect(
+      screen.getByText("Clasificados automáticamente").closest("article"),
+    ).toHaveTextContent("6");
+    expect(
+      screen.getByText("Pendientes de revisión").closest("article"),
+    ).toHaveTextContent("2");
+    expect(
+      screen.getByText("Corregidos manualmente").closest("article"),
+    ).toHaveTextContent("2");
+    expect(
+      screen.getByText("Intervención manual").closest("article"),
+    ).toHaveTextContent("40,00 %");
   });
 
   it("counts active accounts and keeps balances separated by currency", async () => {

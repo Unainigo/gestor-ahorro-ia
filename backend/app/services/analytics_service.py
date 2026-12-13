@@ -12,6 +12,7 @@ from app.schemas.recommendation import (
     AnalysisWindow,
     CategoryBreakdownItem,
     CurrencyRecommendationGroup,
+    ManualInterventionMetrics,
     RecommendationsResponse,
 )
 
@@ -60,10 +61,42 @@ class AnalyticsService:
             return "MEDIUM"
         return "LOW"
 
+    async def get_manual_intervention_metrics(
+        self,
+        user_id: UUID,
+    ) -> ManualInterventionMetrics:
+        row = await self.transaction_repository.get_manual_intervention_metrics(
+            user_id
+        )
+        imported = int(row["imported_movements"] or 0)
+        intervention = int(row["manual_intervention_movements"] or 0)
+        percentage = (
+            round(intervention / imported * 100, 2)
+            if imported
+            else 0.0
+        )
+        return ManualInterventionMetrics(
+            imported_movements=imported,
+            automatically_classified_movements=int(
+                row["automatically_classified_movements"] or 0
+            ),
+            pending_review_movements=int(
+                row["pending_review_movements"] or 0
+            ),
+            manually_corrected_movements=int(
+                row["manually_corrected_movements"] or 0
+            ),
+            manual_intervention_movements=intervention,
+            manual_intervention_pct=percentage,
+        )
+
     async def get_user_analysis(
         self,
         user_id: UUID,
     ) -> RecommendationsResponse:
+        manual_intervention_metrics = (
+            await self.get_manual_intervention_metrics(user_id)
+        )
         accounts = await self.account_repository.get_all_by_user(user_id)
         active_accounts = [
             account
@@ -79,6 +112,7 @@ class AnalyticsService:
             return RecommendationsResponse(
                 analysis_window=AnalysisWindow(months=ANALYSIS_MONTHS),
                 currency_groups=[],
+                manual_intervention_metrics=manual_intervention_metrics,
             )
 
         latest_rows = (
@@ -253,4 +287,5 @@ class AnalyticsService:
                 to_date=common_window[1],
             ),
             currency_groups=currency_groups,
+            manual_intervention_metrics=manual_intervention_metrics,
         )

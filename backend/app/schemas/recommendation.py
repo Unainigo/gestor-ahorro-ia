@@ -68,8 +68,27 @@ class CurrencyRecommendationGroup(BaseModel):
     )
 
 
+class ManualInterventionMetrics(BaseModel):
+    imported_movements: int
+    automatically_classified_movements: int
+    pending_review_movements: int
+    manually_corrected_movements: int
+    manual_intervention_movements: int
+    manual_intervention_pct: float
+
+
 class RecommendationsResponse(BaseModel):
     analysis_window: AnalysisWindow
     currency_groups: list[CurrencyRecommendationGroup] = Field(
         default_factory=list
+    )
+    manual_intervention_metrics: ManualInterventionMetrics = Field(
+        default_factory=lambda: ManualInterventionMetrics(
+            imported_movements=0,
+            automatically_classified_movements=0,
+            pending_review_movements=0,
+            manually_corrected_movements=0,
+            manual_intervention_movements=0,
+            manual_intervention_pct=0,
+        )
     )

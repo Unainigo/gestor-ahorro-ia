@@ -80,6 +80,8 @@ export default function Dashboard() {
     return [...balances.entries()];
   }, [activeAccounts]);
   const currencyGroups = recommendationData?.currency_groups || [];
+  const manualMetrics =
+    recommendationData?.manual_intervention_metrics;
 
   useEffect(() => {
     if (currencyGroups.length === 0) {
@@ -179,6 +181,50 @@ export default function Dashboard() {
               </div>
             )}
           </section>
+
+          {manualMetrics && (
+            <section
+              className="dashboard-summary"
+              aria-labelledby="classification-quality-title"
+            >
+              <div className="section-heading">
+                <div>
+                  <h2 id="classification-quality-title">
+                    Calidad de importación y clasificación
+                  </h2>
+                  <p>Movimientos importados y trabajo manual requerido</p>
+                </div>
+              </div>
+              <div className="metric-grid">
+                <MetricCard
+                  label="Importados"
+                  value={manualMetrics.imported_movements}
+                />
+                <MetricCard
+                  label="Clasificados automáticamente"
+                  value={manualMetrics.automatically_classified_movements}
+                />
+                <MetricCard
+                  label="Pendientes de revisión"
+                  value={manualMetrics.pending_review_movements}
+                  tone="negative"
+                />
+                <MetricCard
+                  label="Corregidos manualmente"
+                  value={manualMetrics.manually_corrected_movements}
+                  tone="info"
+                />
+                <MetricCard
+                  label="Intervención manual"
+                  value={`${Number(
+                    manualMetrics.manual_intervention_pct,
+                  ).toFixed(2).replace(".", ",")} %`}
+                  detail={`${manualMetrics.manual_intervention_movements} movimientos`}
+                  tone="negative"
+                />
+              </div>
+            </section>
+          )}
 
           {currencyGroups.length > 0 && (
             <section className="dashboard-summary" aria-labelledby="financial-summary-title">

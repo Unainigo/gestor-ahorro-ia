@@ -329,6 +329,81 @@ class TransactionRepository:
             for transaction, matched_concept in result.all()
         ]
 
+    async def get_manual_intervention_metrics(
+        self,
+        user_id: UUID,
+    ) -> RowMapping:
+        ranked_classifications = self._ranked_classifications()
+        latest_source = ranked_classifications.c.classification_source
+        latest_status = ranked_classifications.c.review_status
+        automatic_condition = latest_source.in_(
+            (
+                ClassificationSource.RULE_ENGINE,
+                ClassificationSource.ML_MODEL,
+            )
+        )
+        intervention_condition = or_(
+            latest_status == ReviewStatus.PENDING_REVIEW,
+            latest_source == ClassificationSource.USER_CORRECTION,
+        )
+        query = (
+            select(
+                func.count(Transaction.id).label("imported_movements"),
+                func.coalesce(
+                    func.sum(case((automatic_condition, 1), else_=0)),
+                    0,
+                ).label("automatically_classified_movements"),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                latest_status == ReviewStatus.PENDING_REVIEW,
+                                1,
+                            ),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ).label("pending_review_movements"),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                latest_source
+                                == ClassificationSource.USER_CORRECTION,
+                                1,
+                            ),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ).label("manually_corrected_movements"),
+                func.coalesce(
+                    func.sum(
+                        case((intervention_condition, 1), else_=0)
+                    ),
+                    0,
+                ).label("manual_intervention_movements"),
+            )
+            .select_from(Transaction)
+            .join(Account, Account.id == Transaction.account_id)
+            .outerjoin(
+                ranked_classifications,
+                and_(
+                    ranked_classifications.c.transaction_id == Transaction.id,
+                    ranked_classifications.c.event_rank == 1,
+                ),
+            )
+            .where(
+                Account.user_id == user_id,
+                Account.deleted_at.is_(None),
+                Transaction.deleted_at.is_(None),
+                Transaction.external_transaction_id.is_not(None),
+            )
+        )
+        result = await self.db.execute(query)
+        return result.mappings().one()
+
     async def get_monthly_cashflows_by_account(
         self,
         account_id: UUID,

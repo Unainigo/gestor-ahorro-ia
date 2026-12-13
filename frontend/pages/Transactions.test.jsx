@@ -36,6 +36,7 @@ vi.mock("../services/transactionService.js", () => ({
     getTransactions: vi.fn(),
     createTransaction: vi.fn(),
     updateTransaction: vi.fn(),
+    correctTransactionCategory: vi.fn(),
     deleteTransaction: vi.fn(),
   },
 }));
@@ -58,6 +59,11 @@ const CATEGORY = {
   id: "category-private-id",
   name: "Alimentación",
   training_label: "supermarket",
+};
+const SECOND_CATEGORY = {
+  id: "category-leisure-id",
+  name: "Ocio",
+  training_label: "leisure",
 };
 const MANUAL_TRANSACTION = {
   id: "manual-private-id",
@@ -139,13 +145,14 @@ describe("Transactions page", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     accountService.getAccounts.mockResolvedValue([ACCOUNT]);
-    categoryService.getCategories.mockResolvedValue([CATEGORY]);
+    categoryService.getCategories.mockResolvedValue([CATEGORY, SECOND_CATEGORY]);
     transactionService.getTransactions.mockResolvedValue([
       MANUAL_TRANSACTION,
       IMPORTED_TRANSACTION,
     ]);
     transactionService.createTransaction.mockResolvedValue({});
     transactionService.updateTransaction.mockResolvedValue({});
+    transactionService.correctTransactionCategory.mockResolvedValue({});
     transactionService.deleteTransaction.mockResolvedValue({});
     importService.importStatement.mockResolvedValue({
       total_rows: 4,
@@ -234,6 +241,93 @@ describe("Transactions page", () => {
       );
     });
     expect(accountService.getAccounts).toHaveBeenCalledTimes(2);
+  });
+
+  it("corrects a movement category from the transaction card", async () => {
+    const user = userEvent.setup();
+    const correctedImported = {
+      ...IMPORTED_TRANSACTION,
+      category_id: SECOND_CATEGORY.id,
+      is_user_verified: true,
+      classifications: [
+        {
+          created_at: "2026-03-12T13:00:00Z",
+          review_status: "REVIEWED",
+          classification_source: "USER_CORRECTION",
+          confidence_score: null,
+        },
+      ],
+    };
+    transactionService.getTransactions
+      .mockResolvedValueOnce([MANUAL_TRANSACTION, IMPORTED_TRANSACTION])
+      .mockResolvedValueOnce([MANUAL_TRANSACTION, correctedImported]);
+    renderTransactions();
+
+    const importedCard = (await screen.findByText("Compra importada")).closest(
+      "article",
+    );
+    await user.click(
+      within(importedCard).getByRole("button", {
+        name: "Cambiar categoría",
+      }),
+    );
+    await user.selectOptions(
+      within(importedCard).getByLabelText("Nueva categoría"),
+      SECOND_CATEGORY.id,
+    );
+    await user.click(
+      within(importedCard).getByRole("button", {
+        name: "Guardar categoría",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(
+        transactionService.correctTransactionCategory,
+      ).toHaveBeenCalledWith(
+        IMPORTED_TRANSACTION.id,
+        SECOND_CATEGORY.id,
+      );
+    });
+    expect(await screen.findByText("Ocio")).toBeInTheDocument();
+  });
+
+  it("keeps the category unchanged and shows an error when correction fails", async () => {
+    const user = userEvent.setup();
+    transactionService.correctTransactionCategory.mockRejectedValue(
+      new Error("Correction failed"),
+    );
+    renderTransactions();
+
+    const importedCard = (await screen.findByText("Compra importada")).closest(
+      "article",
+    );
+    await user.click(
+      within(importedCard).getByRole("button", {
+        name: "Cambiar categoría",
+      }),
+    );
+    await user.selectOptions(
+      within(importedCard).getByLabelText("Nueva categoría"),
+      SECOND_CATEGORY.id,
+    );
+    await user.click(
+      within(importedCard).getByRole("button", {
+        name: "Guardar categoría",
+      }),
+    );
+
+    expect(
+      await screen.findByText(
+        "No se pudo corregir la categoría. Inténtalo de nuevo.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(importedCard)
+        .getByText("Categoría")
+        .closest("div")
+        ?.querySelector("dd"),
+    ).toHaveTextContent("Alimentación");
   });
 
   it("allows imported movements to update notes only and never offers deletion", async () => {

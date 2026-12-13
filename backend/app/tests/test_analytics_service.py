@@ -19,6 +19,7 @@ class AnalyticsServiceTests(unittest.IsolatedAsyncioTestCase):
         accounts,
         latest_rows=None,
         aggregate_rows=None,
+        manual_metrics=None,
     ):
         with (
             patch("app.services.analytics_service.AccountRepository") as account_cls,
@@ -36,6 +37,18 @@ class AnalyticsServiceTests(unittest.IsolatedAsyncioTestCase):
         )
         service.transaction_repository.get_recommendation_aggregates = (
             AsyncMock(return_value=aggregate_rows or [])
+        )
+        service.transaction_repository.get_manual_intervention_metrics = (
+            AsyncMock(
+                return_value=manual_metrics
+                or {
+                    "imported_movements": 0,
+                    "automatically_classified_movements": 0,
+                    "pending_review_movements": 0,
+                    "manually_corrected_movements": 0,
+                    "manual_intervention_movements": 0,
+                }
+            )
         )
         return service
 
@@ -277,6 +290,41 @@ class AnalyticsServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(AnalyticsService._coverage_level(50), "MEDIUM")
         self.assertEqual(AnalyticsService._coverage_level(49.99), "LOW")
 
+    async def test_manual_intervention_metrics_calculate_and_deduplicate(self):
+        service = self._service(
+            [self._account()],
+            manual_metrics={
+                "imported_movements": 5,
+                "automatically_classified_movements": 3,
+                "pending_review_movements": 1,
+                "manually_corrected_movements": 1,
+                "manual_intervention_movements": 2,
+            },
+        )
+
+        result = await service.get_user_analysis(uuid4())
+
+        metrics = result.manual_intervention_metrics
+        self.assertEqual(metrics.imported_movements, 5)
+        self.assertEqual(metrics.automatically_classified_movements, 3)
+        self.assertEqual(metrics.pending_review_movements, 1)
+        self.assertEqual(metrics.manually_corrected_movements, 1)
+        self.assertEqual(metrics.manual_intervention_movements, 2)
+        self.assertEqual(metrics.manual_intervention_pct, 40)
+
+    async def test_manual_intervention_metrics_return_zero_without_imports(self):
+        service = self._service([self._account()])
+
+        result = await service.get_user_analysis(uuid4())
+
+        metrics = result.manual_intervention_metrics
+        self.assertEqual(metrics.imported_movements, 0)
+        self.assertEqual(metrics.automatically_classified_movements, 0)
+        self.assertEqual(metrics.pending_review_movements, 0)
+        self.assertEqual(metrics.manually_corrected_movements, 0)
+        self.assertEqual(metrics.manual_intervention_movements, 0)
+        self.assertEqual(metrics.manual_intervention_pct, 0)
+
 
 class RecommendationRepositoryTests(unittest.IsolatedAsyncioTestCase):
     async def test_aggregate_query_scopes_user_and_excludes_income_from_spend(self):
@@ -302,6 +350,39 @@ class RecommendationRepositoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("transactions.is_income IS false", sql)
         self.assertIn("transactions.category_id IS NOT NULL", sql)
         self.assertIn("categorized_expenses", sql)
+
+    async def test_manual_intervention_query_uses_latest_event_and_user_scope(self):
+        result = Mock()
+        result.mappings.return_value.one.return_value = {
+            "imported_movements": 4,
+            "automatically_classified_movements": 2,
+            "pending_review_movements": 1,
+            "manually_corrected_movements": 1,
+            "manual_intervention_movements": 2,
+        }
+        db = Mock()
+        db.execute = AsyncMock(return_value=result)
+        repository = TransactionRepository(db)
+        user_id = uuid4()
+
+        row = await repository.get_manual_intervention_metrics(user_id)
+
+        statement = db.execute.await_args.args[0]
+        compiled = statement.compile(dialect=postgresql.dialect())
+        sql = str(compiled)
+        self.assertIn("accounts.user_id", sql)
+        self.assertIn("transactions.deleted_at IS NULL", sql)
+        self.assertIn("transactions.external_transaction_id IS NOT NULL", sql)
+        self.assertIn("row_number()", sql)
+        self.assertIn("event_rank", sql)
+        self.assertIn("classification_source", sql)
+        self.assertIn("review_status", sql)
+        params_repr = repr(compiled.params)
+        self.assertIn("RULE_ENGINE", params_repr)
+        self.assertIn("ML_MODEL", params_repr)
+        self.assertIn("PENDING_REVIEW", params_repr)
+        self.assertIn("USER_CORRECTION", params_repr)
+        self.assertEqual(row["manual_intervention_movements"], 2)
 
 
 if __name__ == "__main__":

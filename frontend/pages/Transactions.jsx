@@ -297,16 +297,23 @@ function ImportStatementPanel({
 
 function TransactionCard({
   account,
+  categories,
   categoriesById,
+  categoryEditingId,
+  categoryEditId,
   editingId,
   editForm,
   isImporting,
   isBusy,
   onCancelEdit,
+  onCancelCategoryEdit,
   onChangeEdit,
+  onChangeCategory,
   onDelete,
   onEdit,
+  onEditCategory,
   onSaveEdit,
+  onSaveCategory,
   pendingDeleteId,
   transaction,
 }) {
@@ -518,6 +525,54 @@ function TransactionCard({
           </div>
         </div>
       )}
+      {categoryEditingId === transaction.id ? (
+        <div className="transaction-edit form-stack">
+          <label className="field">
+            <span>Nueva categoría</span>
+            <select
+              disabled={isImporting || isBusy}
+              name="category_id"
+              onChange={onChangeCategory}
+              value={categoryEditId}
+            >
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="form-actions">
+            <button
+              className="button button--quiet"
+              disabled={isBusy || isImporting}
+              onClick={onCancelCategoryEdit}
+              type="button"
+            >
+              Cancelar
+            </button>
+            <button
+              className="button button--primary"
+              disabled={isBusy || isImporting}
+              onClick={() => onSaveCategory(transaction)}
+              type="button"
+            >
+              {isBusy ? "Guardando…" : "Guardar categoría"}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="transaction-actions">
+          <button
+            className="button button--quiet"
+            disabled={isBusy || isImporting}
+            onClick={() => onEditCategory(transaction)}
+            type="button"
+          >
+            Cambiar categoría
+          </button>
+        </div>
+      )}
     </article>
   );
 }
@@ -540,6 +595,8 @@ export default function Transactions() {
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState(null);
   const [editError, setEditError] = useState("");
+  const [categoryEditingId, setCategoryEditingId] = useState(null);
+  const [categoryEditId, setCategoryEditId] = useState("");
   const [busyTransactionId, setBusyTransactionId] = useState(null);
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const [file, setFile] = useState(null);
@@ -708,6 +765,7 @@ export default function Transactions() {
     if (isImporting) return;
     setEditingId(transaction.id);
     setPendingDeleteId(null);
+    setCategoryEditingId(null);
     setEditError("");
     setEditForm({
       transaction_date: transaction.transaction_date,
@@ -716,6 +774,52 @@ export default function Transactions() {
       movement_type: transaction.is_income ? "income" : "expense",
       notes: transaction.notes || "",
     });
+  }
+
+  function startCategoryEditing(transaction) {
+    if (isImporting) return;
+    setCategoryEditingId(transaction.id);
+    setCategoryEditId(transaction.category_id || "");
+    setEditingId(null);
+    setPendingDeleteId(null);
+    setEditError("");
+  }
+
+  function cancelCategoryEditing() {
+    if (isImporting) return;
+    setCategoryEditingId(null);
+    setCategoryEditId("");
+  }
+
+  function updateCategoryEdit(event) {
+    setCategoryEditId(event.target.value);
+  }
+
+  async function saveCategory(transaction) {
+    if (isImporting || !categoryEditId) return;
+    setEditError("");
+    setNotice("");
+    setBusyTransactionId(transaction.id);
+    try {
+      await transactionService.correctTransactionCategory(
+        transaction.id,
+        categoryEditId,
+      );
+      setCategoryEditingId(null);
+      setCategoryEditId("");
+      setNotice("Categoría corregida correctamente.");
+      await refreshAfterChange();
+    } catch (error) {
+      setEditError(
+        friendlyMovementError(
+          error,
+          "No se pudo corregir la categoría. Inténtalo de nuevo.",
+          "El movimiento ya no está disponible.",
+        ),
+      );
+    } finally {
+      setBusyTransactionId(null);
+    }
   }
 
   function updateEditForm(event) {
@@ -919,6 +1023,8 @@ export default function Transactions() {
     if (isImporting) return;
     setEditingId(null);
     setPendingDeleteId(null);
+    setCategoryEditingId(null);
+    setCategoryEditId("");
     setEditForm(null);
     setEditError("");
   }
@@ -1075,17 +1181,24 @@ export default function Transactions() {
                   {sortedTransactions.map((transaction) => (
                     <TransactionCard
                       account={selectedAccount}
+                      categories={categories}
                       categoriesById={categoriesById}
+                      categoryEditingId={categoryEditingId}
+                      categoryEditId={categoryEditId}
                       editingId={editingId}
                       editForm={editingId === transaction.id ? editForm : null}
                       isImporting={isImporting}
                       isBusy={busyTransactionId === transaction.id}
                       key={transaction.id}
                       onCancelEdit={cancelTransactionEdit}
+                      onCancelCategoryEdit={cancelCategoryEditing}
                       onChangeEdit={updateEditForm}
+                      onChangeCategory={updateCategoryEdit}
                       onDelete={deleteTransaction}
                       onEdit={startEditing}
+                      onEditCategory={startCategoryEditing}
                       onSaveEdit={saveTransaction}
+                      onSaveCategory={saveCategory}
                       pendingDeleteId={pendingDeleteId}
                       transaction={transaction}
                     />

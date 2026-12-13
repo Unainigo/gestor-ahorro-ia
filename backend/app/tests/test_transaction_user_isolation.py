@@ -564,6 +564,64 @@ class TransactionImportSecurityTests(unittest.TestCase):
                         )
                     )
 
+    def test_import_service_loads_semicolon_csv_with_ddmmyyyy_date(self):
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            suffix=".csv",
+            encoding="utf-8",
+            newline="",
+            delete=False,
+        ) as temporary_file:
+            temporary_file.write(
+                "Concepto;Fecha;Importe;Saldo;;;\n"
+                "MERCADONA;08/12/2026;-12,50;100,00;;;\n"
+            )
+            temporary_path = temporary_file.name
+
+        try:
+            dataframe = asyncio.run(
+                ImportService().load_file(temporary_path)
+            )
+            transaction, _ = ImportService().dataframe_to_transactions(
+                dataframe,
+                uuid4(),
+            )[0]
+        finally:
+            Path(temporary_path).unlink(missing_ok=True)
+
+        self.assertEqual(transaction.description, "MERCADONA")
+        self.assertEqual(transaction.transaction_date, date(2026, 12, 8))
+        self.assertFalse(transaction.is_income)
+
+    def test_import_service_keeps_comma_csv_compatibility(self):
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            suffix=".csv",
+            encoding="utf-8",
+            newline="",
+            delete=False,
+        ) as temporary_file:
+            temporary_file.write(
+                "fecha,concepto,importe\n"
+                "2026-12-08,MERCADONA,12.50\n"
+            )
+            temporary_path = temporary_file.name
+
+        try:
+            dataframe = asyncio.run(
+                ImportService().load_file(temporary_path)
+            )
+            transaction, _ = ImportService().dataframe_to_transactions(
+                dataframe,
+                uuid4(),
+            )[0]
+        finally:
+            Path(temporary_path).unlink(missing_ok=True)
+
+        self.assertEqual(transaction.transaction_date, date(2026, 12, 8))
+        self.assertEqual(transaction.description, "MERCADONA")
+        self.assertTrue(transaction.is_income)
+
     def test_import_service_translates_corrupt_excel_error(self):
         with (
             patch(
